@@ -1,0 +1,19 @@
+FROM python:3.9-slim-buster
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# build-essential and librdkafka-dev are needed for confluent-kafka-python
+# netcat is included for wait-for.sh
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    librdkafka-dev \
+    netcat \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY html_storage_worker.py .
+COPY wait-for.sh /usr/local/bin/wait-for.sh
+RUN chmod +x /usr/local/bin/wait-for.sh
+

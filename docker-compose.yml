@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+
+  kafka:
+    image: apache/kafka:3.7.0
+    hostname: kafka
+    container_name: kafka-broker
+    ports:
+      - "9092:9092"
+    user: "root"
+    command: 
+      - sh
+      - -c
+      - |
+        /opt/kafka/bin/kafka-storage.sh random-uuid > /tmp/cluster_id.txt && \
+        CLUSTER_ID=$(cat /tmp/cluster_id.txt) && \
+        /opt/kafka/bin/kafka-storage.sh format -t "$CLUSTER_ID" -c /opt/kafka/config/server.properties --ignore-formatted && \
+        exec /opt/kafka/bin/kafka-server-start.sh /opt/kafka/config/server.properties
+    volumes:
+      - kafka_data:/tmp/kraft-kafka-logs
+      - ./kafka-config/server.properties:/opt/kafka/config/server.properties:ro
+    healthcheck:
+      test: ["CMD", "sh", "-c", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 120s
+    restart: on-failure
+
+  mongodb:
+    image: mongo:latest
+    hostname: mongodb
+    container_name: mongoDB
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    restart: on-failure
+
+  seed_urls:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.seed
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no" 
+
+  crawler_worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.crawler
+    command: ["bash", "-c", "set -ex; python crawler_worker.py"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MONGO_URI: mongodb://mongodb:27017
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mongodb:
+        condition: service_started
+      seed_urls:
+        condition: service_completed_successfully
+    restart: on-failure
+    deploy:
+      replicas: 3
+
+  scraper_worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.html_storage
+    command: ["bash", "-c", "set -ex; python html_storage_worker.py"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MONGO_URI: mongodb://mongodb:27017
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mongodb:
+        condition: service_started
+      seed_urls: 
+        condition: service_completed_successfully
+    restart: on-failure
+    deploy:
+      replicas: 3
+volumes:
+  kafka_data:
+  mongodb_data:

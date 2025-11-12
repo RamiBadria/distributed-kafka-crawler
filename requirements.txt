@@ -1,0 +1,14 @@
+# Python Dependencies for Crawler and html_storage Workers
+
+# For interacting with Apache Kafka (producer/consumer)
+confluent-kafka==2.4.0
+
+# For making HTTP requests (used by Crawler to download HTML)
+requests==2.32.3
+
+# For parsing HTML 
+beautifulsoup4==4.12.3
+
+# For interacting with MongoDB
+pymongo==4.7.3
+
